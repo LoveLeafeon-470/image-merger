@@ -60,7 +60,20 @@ footer{max-width:1180px;margin:0 auto;padding:0 22px 28px;color:var(--muted);fon
     <div class="row" style="margin-top:15px"><button class="btn" id="download" disabled>結合画像を保存</button><button class="btn secondary" id="refresh">プレビュー更新</button></div>
     <p class="status" id="status">画像を追加するとプレビューが表示されます。</p>
   </div>
-  <div class="notice">※ 画像を1枚にまとめても、出力画像自体の容量・解像度によっては、添付先の制限を超える場合があります。</div>
+  <div class="section" style="margin-top:20px">
+    <h2>4. PDFに変換</h2>
+    <div class="two">
+      <div class="control"><label for="pdfPaper">用紙サイズ</label><select id="pdfPaper"><option value="a4">A4</option><option value="a3">A3</option><option value="letter">レター</option></select></div>
+      <div class="control"><label for="pdfOrientation">向き</label><select id="pdfOrientation"><option value="auto">画像に合わせる</option><option value="portrait">縦向き</option><option value="landscape">横向き</option></select></div>
+    </div>
+    <div class="two">
+      <div class="control"><label for="pdfMargin">余白（mm）</label><input id="pdfMargin" type="number" min="0" max="40" value="8"></div>
+      <div class="control"><label for="pdfQuality">PDF画質</label><select id="pdfQuality"><option value="0.95">高画質</option><option value="0.85" selected>標準</option><option value="0.7">容量優先</option></select></div>
+    </div>
+    <button class="btn" id="makePdf" disabled> <span aria-hidden="true">▤</span> PDFを作成・保存</button>
+    <p class="status" id="pdfStatus">画像を追加するとPDFに変換できます。</p>
+  </div>
+  <div class="notice">※ PDFは画像1枚につき1ページで作成します。画像データはブラウザ内で処理され、外部へ送信されません。PDFの容量は画像枚数・画質によって変わります。</div>
 </section>
 <section class="panel">
   <div class="preview-head"><div><h2 style="margin:0">プレビュー</h2><span class="muted" id="sizeInfo">まだ画像がありません</span></div><span class="muted">リアルタイム表示</span></div>
@@ -82,7 +95,7 @@ function drawList(){
  el.addEventListener('dragover',e=>e.preventDefault());
  el.addEventListener('drop',e=>{e.preventDefault();if(dragIndex<0||dragIndex===i)return;const moved=items.splice(dragIndex,1)[0];items.splice(i,0,moved);dragIndex=-1;drawList();render()});
  $('list').appendChild(el)});
- $('download').disabled=!items.length;
+ $('download').disabled=!items.length;$('makePdf').disabled=!items.length;
 }
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function val(id,def){const n=Number($(id).value);return Number.isFinite(n)?n:def}
@@ -128,6 +141,40 @@ $('clearBtn').onclick=()=>{items.forEach(x=>URL.revokeObjectURL(x.url));items=[]
 $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};$('drop').ondragleave=()=>$('drop').classList.remove('over');
 $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');addFiles(e.dataTransfer.files)};
 controls.forEach(id=>$(id).addEventListener('input',render));$('refresh').onclick=render;
+
+function bytesFromBase64(b64){const bin=atob(b64);const out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
+function joinBytes(parts){let size=0;for(const p of parts)size+=p.length;const out=new Uint8Array(size);let at=0;for(const p of parts){out.set(p,at);at+=p.length}return out}
+function makePdfBlob(){
+ if(!items.length)throw new Error('先に画像を追加してください。');
+ const paper=$('pdfPaper').value,orientation=$('pdfOrientation').value,margin=Math.max(0,Math.min(40,val('pdfMargin',8)))*72/25.4,q=Number($('pdfQuality').value);
+ const sizes={a4:[595.28,841.89],a3:[841.89,1190.55],letter:[612,792]};
+ const enc=new TextEncoder(),objects=[];const ascii=t=>enc.encode(t);
+ objects[1]=ascii('<< /Type /Catalog /Pages 2 0 R >>');
+ const pageIds=items.map((_,i)=>`${3+i*3} 0 R`);
+ objects[2]=ascii(`<< /Type /Pages /Kids [${pageIds.join(' ')}] /Count ${items.length} >>`);
+ items.forEach((it,i)=>{
+   let [pw,ph]=sizes[paper];const ratio=it.img.naturalWidth/it.img.naturalHeight;
+   const landscape=orientation==='landscape'||(orientation==='auto'&&ratio>1);
+   if(landscape&&ph>pw||!landscape&&pw>ph)[pw,ph]=[ph,pw];
+   const canvas=document.createElement('canvas');canvas.width=it.img.naturalWidth;canvas.height=it.img.naturalHeight;
+   if(canvas.width*canvas.height>80000000)throw new Error('画像の解像度が非常に大きいため変換できません。');
+   const cx=canvas.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,canvas.width,canvas.height);cx.drawImage(it.img,0,0);
+   const data=canvas.toDataURL('image/jpeg',q).split(',')[1],jpg=bytesFromBase64(data),iw=canvas.width,ih=canvas.height;
+   const availW=Math.max(1,pw-margin*2),availH=Math.max(1,ph-margin*2),scale=Math.min(availW/iw,availH/ih),dw=iw*scale,dh=ih*scale,x=(pw-dw)/2,y=(ph-dh)/2;
+   const pageId=3+i*3,imgId=pageId+1,contentId=pageId+2;
+   objects[pageId]=ascii(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw.toFixed(2)} ${ph.toFixed(2)}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+   objects[imgId]=joinBytes([ascii(`<< /Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`),jpg,ascii('\nendstream')]);
+   const stream=ascii(`q\n${dw.toFixed(3)} 0 0 ${dh.toFixed(3)} ${x.toFixed(3)} ${y.toFixed(3)} cm\n/Im0 Do\nQ`);
+   objects[contentId]=joinBytes([ascii(`<< /Length ${stream.length} >>\nstream\n`),stream,ascii('\nendstream')]);
+ });
+ const parts=[ascii('%PDF-1.4\n%âãÏÓ\n')],offsets=[0];let offset=parts[0].length;
+ for(let id=1;id<objects.length;id++){offsets[id]=offset;const chunk=joinBytes([ascii(`${id} 0 obj\n`),objects[id],ascii('\nendobj\n')]);parts.push(chunk);offset+=chunk.length}
+ const xrefOffset=offset;let xref=`xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+ for(let id=1;id<objects.length;id++)xref+=String(offsets[id]).padStart(10,'0')+' 00000 n \n';
+ xref+=`trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+ parts.push(ascii(xref));return new Blob([joinBytes(parts)],{type:'application/pdf'});
+}
+$('makePdf').onclick=()=>{try{$('makePdf').disabled=true;$('pdfStatus').textContent='PDFを作成しています…';const blob=makePdfBlob();const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='images.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);$('pdfStatus').textContent=`PDFを保存しました（${(blob.size/1024/1024).toFixed(2)} MB・${items.length}ページ）。`}catch(e){$('pdfStatus').textContent=e.message}finally{$('makePdf').disabled=!items.length}};
 $('download').onclick=()=>{try{const c=buildCanvas();if(!c)return;const fmt=$('format').value,mime=fmt==='jpeg'?'image/jpeg':'image/png',quality=Number($('quality').value);c.toBlob(blob=>{if(!blob){$('status').textContent='画像を書き出せませんでした。設定を小さくしてください。';return}const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=`merged-images.${fmt==='jpeg'?'jpg':'png'}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent=`保存しました（${(blob.size/1024/1024).toFixed(2)} MB）。`;},mime,quality)}catch(e){$('status').textContent=e.message}};
 </script>
 </body></html>
