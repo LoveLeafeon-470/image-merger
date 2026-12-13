@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>画像結合ツール</title>
+<style>
+:root{color-scheme:dark;--bg:#10131a;--panel:#191e29;--panel2:#202737;--line:#30394b;--text:#eef2f8;--muted:#9aa6b8;--accent:#8b9cff;--accent2:#687cf0;--good:#69d6ae}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 20% 0%,#202945 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{max-width:1180px;margin:auto;padding:30px 22px 18px}h1{font-size:clamp(25px,4vw,36px);margin:0 0 6px;letter-spacing:.02em}.sub{color:var(--muted);margin:0}
+main{max-width:1180px;margin:auto;padding:12px 22px 50px;display:grid;grid-template-columns:minmax(300px,390px) minmax(0,1fr);gap:18px}
+.panel{background:linear-gradient(180deg,#1b2230,#171c26);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 12px 35px #0003}
+h2{font-size:16px;margin:0 0 14px}.section{margin-bottom:20px}.section:last-child{margin-bottom:0}
+.drop{border:1.5px dashed #56627a;border-radius:14px;padding:22px 14px;text-align:center;background:#202838;cursor:pointer;transition:.2s}.drop:hover,.drop.over{border-color:var(--accent);background:#27324a}.drop strong{display:block;font-size:15px}.drop small{display:block;color:var(--muted);margin-top:5px}
+input[type=file]{display:none}.btn{border:0;border-radius:10px;padding:10px 14px;background:var(--accent2);color:white;font-weight:650;cursor:pointer;font-size:14px}.btn:hover{filter:brightness(1.1)}.btn:disabled{opacity:.4;cursor:not-allowed}.btn.secondary{background:#303a4e;color:#e9eef9}.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}.btn.danger{background:#57313b;color:#ffdce3}
+.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.between{justify-content:space-between}.muted{color:var(--muted);font-size:12px}
+.image-list{display:grid;gap:8px;margin-top:12px;max-height:360px;overflow:auto}.image-item{display:grid;grid-template-columns:42px 1fr auto;align-items:center;gap:10px;background:#202737;border:1px solid var(--line);padding:7px;border-radius:11px;cursor:grab}.image-item.dragging{opacity:.4}.thumb{width:42px;height:42px;object-fit:cover;border-radius:7px;background:#111}.filename{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dims{font-size:11px;color:var(--muted)}.iconbtn{background:transparent;border:0;color:#bac5d6;font-size:18px;cursor:pointer;padding:3px 6px}.iconbtn:hover{color:white}
+label{display:block;font-size:13px;color:#d7deea;margin-bottom:6px}select,input[type=number],input[type=text]{width:100%;background:#111722;border:1px solid var(--line);color:var(--text);padding:9px 10px;border-radius:9px;font:inherit}input[type=range]{width:100%;accent-color:var(--accent)}.control{margin-bottom:13px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.check{display:flex;align-items:center;gap:8px;font-size:13px;color:#d7deea}.check input{accent-color:var(--accent)}
+.preview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}.preview-wrap{min-height:440px;display:flex;align-items:center;justify-content:center;padding:18px;background:repeating-conic-gradient(#252d3a 0% 25%,#202734 0% 50%) 50%/24px 24px;border-radius:14px;overflow:auto}.preview-wrap canvas{display:block;max-width:100%;max-height:72vh;object-fit:contain;box-shadow:0 8px 28px #0008;background:white}.empty{color:var(--muted);text-align:center;padding:60px 15px}.empty .symbol{font-size:42px;margin-bottom:10px}.status{font-size:12px;color:var(--muted);margin-top:10px}.notice{padding:10px 12px;background:#202c3d;border:1px solid #34435d;border-radius:10px;color:#cbd6e8;font-size:12px}
+footer{max-width:1180px;margin:0 auto;padding:0 22px 28px;color:var(--muted);font-size:12px}
+@media(max-width:850px){main{grid-template-columns:1fr}.preview-wrap{min-height:300px}header{padding-top:22px}}
+</style>
+</head>
+<body>
+<header><h1>画像結合ツール</h1><p class="sub">複数の画像を、見やすい1枚の画像にまとめよう。</p></header>
+<main>
+<section class="panel">
+  <div class="section">
+    <div class="row between"><h2>1. 画像を追加</h2><span class="muted" id="count">0枚</span></div>
+    <label class="drop" id="drop">
+      <strong>画像をここにドロップ</strong>
+      <small>またはクリックしてファイルを選択（複数選択可）</small>
+      <input id="files" type="file" accept="image/*" multiple>
+    </label>
+    <div class="row" style="margin-top:10px"><button class="btn secondary" id="addBtn">画像を選択</button><button class="btn ghost" id="clearBtn">すべて削除</button></div>
+    <div class="image-list" id="list"></div>
+    <p class="muted">画像はこのブラウザ内で処理され、サーバーには送信されません。</p>
+  </div>
+  <div class="section">
+    <h2>2. レイアウト</h2>
+    <div class="control"><label for="layout">並べ方</label><select id="layout"><option value="vertical">縦に並べる</option><option value="horizontal">横に並べる</option><option value="grid">グリッド（自動）</option></select></div>
+    <div class="two">
+      <div class="control"><label for="columns">グリッド列数</label><select id="columns"><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+      <div class="control"><label for="fit">画像の収め方</label><select id="fit"><option value="contain">全体を表示</option><option value="cover">枠いっぱいに表示</option></select></div>
+    </div>
+    <div class="two">
+      <div class="control"><label for="gap">画像間の余白（px）</label><input id="gap" type="number" min="0" max="200" value="16"></div>
+      <div class="control"><label for="padding">外側の余白（px）</label><input id="padding" type="number" min="0" max="300" value="20"></div>
+    </div>
+    <div class="control"><label for="width">出力幅（px）</label><input id="width" type="number" min="200" max="12000" value="1600"></div>
+    <div class="control"><label for="bg">背景色</label><input id="bg" type="color" value="#ffffff" style="width:100%;height:40px;background:#111722;border:1px solid var(--line);border-radius:9px;padding:4px"></div>
+  </div>
+  <div class="section">
+    <h2>3. 保存設定</h2>
+    <div class="two">
+      <div class="control"><label for="format">ファイル形式</label><select id="format"><option value="png">PNG（文字・図向け）</option><option value="jpeg">JPG（容量を抑えやすい）</option></select></div>
+      <div class="control"><label for="quality">JPG画質</label><select id="quality"><option value="0.95">高画質</option><option value="0.85" selected>標準</option><option value="0.7">容量優先</option></select></div>
+    </div>
+    <label class="check"><input type="checkbox" id="numbering"> 画像に番号を表示</label>
+    <div class="row" style="margin-top:15px"><button class="btn" id="download" disabled>結合画像を保存</button><button class="btn secondary" id="refresh">プレビュー更新</button></div>
+    <p class="status" id="status">画像を追加するとプレビューが表示されます。</p>
+  </div>
+  <div class="notice">※ 画像を1枚にまとめても、出力画像自体の容量・解像度によっては、添付先の制限を超える場合があります。</div>
+</section>
+<section class="panel">
+  <div class="preview-head"><div><h2 style="margin:0">プレビュー</h2><span class="muted" id="sizeInfo">まだ画像がありません</span></div><span class="muted">リアルタイム表示</span></div>
+  <div class="preview-wrap" id="preview"><div class="empty"><div class="symbol">▧</div><strong>画像を追加してください</strong><p>追加した画像がここに表示されます。</p></div></div>
+</section>
+</main>
+<footer>画像結合ツール · ブラウザ内で動作 · 画像データは外部へ送信されません</footer>
+<script>
+const $=id=>document.getElementById(id);
+let items=[],dragIndex=-1,renderTimer;
+const controls=['layout','columns','fit','gap','padding','width','bg','format','quality','numbering'];
+function addFiles(files){[...files].filter(f=>f.type.startsWith('image/')).forEach(file=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{items.push({file,url,img,name:file.name});drawList();render()};img.onerror=()=>URL.revokeObjectURL(url);img.src=url});}
+function drawList(){
+ $('count').textContent=items.length+'枚';$('list').innerHTML='';
+ items.forEach((it,i)=>{const el=document.createElement('div');el.className='image-item';el.draggable=true;el.innerHTML=`<img class="thumb" src="${it.url}"><div><div class="filename" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</div><div class="dims">${it.img.naturalWidth} × ${it.img.naturalHeight}px</div></div><button class="iconbtn" title="削除" aria-label="削除">×</button>`;
+ el.querySelector('button').onclick=()=>{URL.revokeObjectURL(it.url);items.splice(i,1);drawList();render()};
+ el.addEventListener('dragstart',e=>{dragIndex=i;el.classList.add('dragging');e.dataTransfer.effectAllowed='move'});
+ el.addEventListener('dragend',()=>el.classList.remove('dragging'));
+ el.addEventListener('dragover',e=>e.preventDefault());
+ el.addEventListener('drop',e=>{e.preventDefault();if(dragIndex<0||dragIndex===i)return;const moved=items.splice(dragIndex,1)[0];items.splice(i,0,moved);dragIndex=-1;drawList();render()});
+ $('list').appendChild(el)});
+ $('download').disabled=!items.length;
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function val(id,def){const n=Number($(id).value);return Number.isFinite(n)?n:def}
+function buildCanvas(){
+ if(!items.length)return null;
+ const layout=$('layout').value,columns=Math.max(1,val('columns',2)),gap=Math.max(0,Math.min(200,val('gap',16))),pad=Math.max(0,Math.min(300,val('padding',20))),outW=Math.max(200,Math.min(12000,val('width',1600)));
+ const bg=$('bg').value,fit=$('fit').value,numbering=$('numbering').checked;
+ const ratios=items.map(x=>x.img.naturalWidth/x.img.naturalHeight);
+ let cellW,cellH,positions=[],canvasW,canvasH;
+ if(layout==='vertical'){
+   cellW=outW-pad*2;cellH=items.map((x,i)=>cellW/ratios[i]);
+   canvasW=outW;canvasH=pad*2+cellH.reduce((a,b)=>a+b,0)+gap*(items.length-1);
+   let y=pad;items.forEach((x,i)=>{positions.push({x:pad,y,w:cellW,h:cellH[i]});y+=cellH[i]+gap});
+ }else if(layout==='horizontal'){
+   const totalRatio=ratios.reduce((a,b)=>a+b,0),usableH=(outW-pad*2-gap*(items.length-1))/totalRatio;
+   cellH=usableH;canvasW=outW;canvasH=Math.max(200,Math.round(cellH+pad*2));
+   let x=pad;items.forEach((it,i)=>{let w=cellH*ratios[i];positions.push({x,y:pad,w,h:cellH});x+=w+gap});
+ }else{
+   const cols=Math.min(columns,items.length),rows=Math.ceil(items.length/cols),cellWidth=(outW-pad*2-gap*(cols-1))/cols;
+   const rowHeights=[];for(let r=0;r<rows;r++){let max=0;for(let c=0;c<cols;c++){const idx=r*cols+c;if(idx<items.length)max=Math.max(max,cellWidth/ratios[idx])}rowHeights.push(max)}
+   canvasW=outW;canvasH=pad*2+rowHeights.reduce((a,b)=>a+b,0)+gap*(rows-1);
+   let y=pad;for(let r=0;r<rows;r++){for(let c=0;c<cols;c++){const idx=r*cols+c;if(idx>=items.length)continue;positions.push({x:pad+c*(cellWidth+gap),y,w:cellWidth,h:rowHeights[r],idx})}y+=rowHeights[r]+gap}
+ }
+ canvasW=Math.max(1,Math.round(canvasW));canvasH=Math.max(1,Math.round(canvasH));
+ if(canvasH>30000||canvasW*canvasH>100000000)throw new Error('出力サイズが大きすぎます。出力幅や余白を小さくしてください。');
+ const c=document.createElement('canvas');c.width=canvasW;c.height=canvasH;const ctx=c.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,canvasW,canvasH);
+ positions.forEach((p,i)=>{const idx=p.idx??i,it=items[idx],im=it.img;let sx=0,sy=0,sw=im.naturalWidth,sh=im.naturalHeight;
+   if(fit==='cover'){const target=p.w/p.h,source=sw/sh;if(source>target){const nw=sh*target;sx=(sw-nw)/2;sw=nw}else{const nh=sw/target;sy=(sh-nh)/2;sh=nh}}
+   else{const scale=Math.min(p.w/sw,p.h/sh),dw=sw*scale,dh=sh*scale;ctx.drawImage(im,p.x+(p.w-dw)/2,p.y+(p.h-dh)/2,dw,dh);if(numbering)drawNumber(ctx,idx+1,p.x+12,p.y+12);return}
+   ctx.drawImage(im,sx,sy,sw,sh,p.x,p.y,p.w,p.h);if(numbering)drawNumber(ctx,idx+1,p.x+12,p.y+12);
+ });
+ return c;
+}
+function drawNumber(ctx,n,x,y){ctx.save();ctx.font='bold 24px system-ui';const t=String(n),w=ctx.measureText(t).width+18;ctx.fillStyle='#111c';ctx.beginPath();ctx.roundRect(x,y,w,34,8);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(t,x+9,y+24);ctx.restore()}
+function render(){
+ clearTimeout(renderTimer);renderTimer=setTimeout(()=>{try{const c=buildCanvas();if(!c){$('preview').innerHTML='<div class="empty"><div class="symbol">▧</div><strong>画像を追加してください</strong><p>追加した画像がここに表示されます。</p></div>';$('sizeInfo').textContent='まだ画像がありません';$('status').textContent='画像を追加するとプレビューが表示されます。';$('download').disabled=true;return}
+ $('preview').innerHTML='';$('preview').appendChild(c);$('sizeInfo').textContent=`${c.width.toLocaleString()} × ${c.height.toLocaleString()} px`;$('status').textContent='プレビューを更新しました。';$('download').disabled=false;
+ }catch(e){$('status').textContent=e.message;$('download').disabled=true}},80);
+}
+$('addBtn').onclick=()=>$('files').click();$('drop').onclick=()=>$('files').click();
+$('files').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+$('clearBtn').onclick=()=>{items.forEach(x=>URL.revokeObjectURL(x.url));items=[];drawList();render()};
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');addFiles(e.dataTransfer.files)};
+controls.forEach(id=>$(id).addEventListener('input',render));$('refresh').onclick=render;
+$('download').onclick=()=>{try{const c=buildCanvas();if(!c)return;const fmt=$('format').value,mime=fmt==='jpeg'?'image/jpeg':'image/png',quality=Number($('quality').value);c.toBlob(blob=>{if(!blob){$('status').textContent='画像を書き出せませんでした。設定を小さくしてください。';return}const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=`merged-images.${fmt==='jpeg'?'jpg':'png'}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);$('status').textContent=`保存しました（${(blob.size/1024/1024).toFixed(2)} MB）。`;},mime,quality)}catch(e){$('status').textContent=e.message}};
+</script>
+</body></html>
